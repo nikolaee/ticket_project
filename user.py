@@ -1,0 +1,120 @@
+import os
+from aiogram import Bot, Dispatcher, Router, F
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.filters import CommandStart
+from config import PRICE
+from payments import create, check
+from generate_qr import create_qr
+import hasher
+from database import TicketsDB
+
+import logging
+from aiogram.types import (Message, CallbackQuery, InlineKeyboardMarkup,
+                          InlineKeyboardButton, FSInputFile)
+from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+
+user_router = Router()
+db = TicketsDB()
+
+class BuyerForm(StatesGroup):
+    waiting_fio = State()
+
+@user_router.message(CommandStart())
+async def start_handler(msg : Message):
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Купить билет", callback_data="buy_ticket")],
+    ])
+    await msg.answer(text="Приветствуем! Это бот для покупки билетов на Rock фестиваль \n'ON DOWN | NA DNE'\n Подробнее о мероприятии: https://t.me/ondownfest/3  \n Стоимость билета - 600 рублей", reply_markup=kb, parse_mode="HTML")
+
+@user_router.callback_query(F.data == "buy_ticket")
+async def buy_ticket(callback: CallbackQuery):
+
+    payment_url, payment_id = create(PRICE, callback.from_user.id )
+    builder = InlineKeyboardBuilder()
+    builder.add(InlineKeyboardButton(text="Оплатить", callback_data='payment', url=payment_url))
+    builder.add(InlineKeyboardButton(text="Проверить покупку билета", callback_data=f'check_{payment_id}'))
+    await callback.message.edit_text(f"Ссылка на оплату билета: {payment_url} \n ID платежа: {payment_id} \n После оплаты, нажмите кнопку 'Проверить покупку билета'", reply_markup=builder.as_markup())
+    await callback.answer()
+
+@user_router.callback_query(lambda c: 'check' in c.data)
+async def check_handler(callback: CallbackQuery, state:FSMContext):
+    payment_id = callback.data.split("_")[-1]
+    result = check(payment_id)
+
+    builder = InlineKeyboardBuilder()
+    if result:
+        await state.update_data(payment_id=payment_id)
+        builder.add(InlineKeyboardButton(text="Приступить к заполнению", callback_data='enter_initials'))
+        await callback.message.answer('Всё успешно! Теперь просим вас оставить ФИО.', reply_markup=builder.as_markup())
+
+    else:
+        await callback.message.answer('Оплата не прошла, попробуйте ещё раз', reply_markup=builder.as_markup())
+    await callback.answer()
+
+@user_router.callback_query(F.data == 'enter_initials' )
+async def enter_fio_handler(callback: CallbackQuery, state: FSMContext):
+    await state.set_state(BuyerForm.waiting_fio.state)
+
+    data = await state.get_data()
+    await state.set_data(data)
+    await callback.message.edit_text(
+        "👤 <b>Заполните ФИО</b>\n\n"
+        "Введите полное ФИО (Фамилия Имя Отчество):\n"
+        "<i>Пример: Иванов Иван Иванович</i>",
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+@user_router.message(BuyerForm.waiting_fio)
+async def process_fio(msg:Message, state: FSMContext):
+    fio = msg.text.strip()
+
+    if len(fio.split()) < 2:
+        await msg.answer(" Введите полное ФИО (минимум Фамилия Имя)")
+        return
+    elif len(fio.split()) > 3:
+        await msg.answer(" Введите только ФИО (Фамилия Имя Отчество)")
+        return
+
+    data = await state.get_data()
+    payment_id = data.get('payment_id')
+    hashed_fio = hasher.hash_name(fio, payment_id=payment_id)
+    create_qr(payment_id, fio)
+    qr_code_for_user = FSInputFile(f'qr_{payment_id}.png')
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Вернуться к покупке", callback_data="buy_again")],
+    ])
+    await msg.answer_photo(photo= qr_code_for_user,
+        caption=f" <b>Спасибо за покупку!</b>\n\n"
+        f"Ваш билет сгенерирован. Предъявите его на входе.\n",
+        reply_markup=kb,
+        parse_mode="HTML")
+
+
+    if os.path.exists(f"qr_{payment_id}.png"):
+        try:
+            os.remove(f"qr_{payment_id}.png")
+            logging.info("QR успешно удалён")
+        except Exception as e:
+            logging.info(f"QR не удалён. Ошибка {e}")
+    else:
+        logging.info(f"Не удалось найти файл по пути qr_{payment_id}.png")
+    await db.add_ticket(payment_id, hashed_fio, status = "buyed")
+    await state.clear()
+
+@user_router.callback_query(F.data == "buy_again")
+async def buy_again(callback: CallbackQuery):
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Купить билет", callback_data="buy_ticket")],
+    ])
+    await callback.message.answer(
+        "Приветствуем! Это бот для покупки билетов на Rock фестиваль\n"
+        "'ON DOWN | NA DNE'\n"
+        "Подробнее о мероприятии: [https://t.me/ondownfest/3](https://t.me/ondownfest/3)\n"
+        "Стоимость билета - 600 рублей",
+        reply_markup=kb,
+        parse_mode="HTML"
+    )
+    await callback.answer()

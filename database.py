@@ -1,0 +1,53 @@
+import aiosqlite
+import sqlite3
+
+class TicketsDB:
+    def __init__(self, db_path = 'tickets.db'):
+        self.db_path = db_path
+
+
+    async def initialization(self):
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute('''
+            CREATE TABLE IF NOT EXISTS tickets
+            (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+                payment_id TEXT UNIQUE,
+                fio_hashed TEXT,
+                status TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            ''')
+            await conn.commit()
+    async def add_ticket(self, payment_id, fio_hashed, status):
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute(
+                "INSERT INTO tickets (payment_id, fio_hashed, status) VALUES (?, ?, ?)",
+                (payment_id, fio_hashed, status)
+            )
+            await conn.commit()
+    async def update_ticket(self, payment_id):
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute(
+                "UPDATE tickets SET status = 'used' WHERE payment_id = ? AND status != 'used'",
+                (payment_id,)
+            )
+            await conn.commit()
+
+    async def get_user_ticket(self, user_id: int):
+        async with aiosqlite.connect(self.db_path) as conn:
+            cursor = await conn.execute(
+                "SELECT * FROM tickets WHERE user_id = ? AND status != 'used' ORDER BY id DESC LIMIT 1",
+                (user_id,)
+            )
+            row = await cursor.fetchone()
+            return dict(row) if row else None
+    async def get_user_info(self, payment_id, fio_hashed):
+        async with aiosqlite.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = await conn.execute(
+                "SELECT * FROM tickets WHERE payment_id = ? AND fio_hashed = ?",
+                (payment_id, fio_hashed, )
+            )
+            row = await cursor.fetchone()
+            return dict(row) if row else None
