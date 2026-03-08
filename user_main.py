@@ -35,13 +35,12 @@ async def start_admin_bot():
 async def main():
     logging.info("gathering")
 
-    # Инициализация БД (общая для обоих ботов)
     await db.initialization()
 
-    # Параллельный запуск ботов
+    await db.initpromo()
     await asyncio.gather(
-        start_user_bot(),  # 👥 User Bot
-        start_admin_bot(),  # 👮 Admin Bot
+        start_user_bot(),
+        start_admin_bot(),
         return_exceptions=True
     )
 

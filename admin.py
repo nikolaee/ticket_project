@@ -5,7 +5,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.filters import Command
-from config import ADMIN_IDS
+from config import ADMIN_IDS, OWNER_IDS, PROMO_CODES
 from database import TicketsDB
 import hasher
 from transliterate import translit
@@ -15,7 +15,8 @@ db = TicketsDB()
 class AdminStates(StatesGroup):
     waiting_payment_id = State()
     waiting_fio = State()
-
+    waiting_promo_price = State()
+    waiting_promo_uses = State()
 
 
 @admin_router.message(Command('start'))
@@ -23,11 +24,15 @@ async def admin_panel(msg: Message):
     if msg.from_user.id not in ADMIN_IDS:
         await msg.answer("Нет доступа")
         return
-
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🎫 Проверить билет", callback_data="admin_menu")],
-
-    ])
+    if msg.from_user.id in OWNER_IDS:
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🎫 Проверить билет", callback_data="admin_menu")],
+            [InlineKeyboardButton(text="🎫 Создать промокод", callback_data="promo_menu")],
+        ])
+    else:
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🎫 Проверить билет", callback_data="admin_menu")],
+        ])
     await msg.answer("👮‍♂️ <b>Админ-панель</b>", reply_markup=kb, parse_mode="HTML")
 
 
@@ -78,4 +83,41 @@ async def process_check(msg: Message, state: FSMContext):
     await msg.answer("👤 Введите ФИО из паспорта:")
     await AdminStates.waiting_fio.set()
 
+@admin_router.callback_query(F.data == "promo_menu")
+async def create_promo_start(callback: CallbackQuery, state: FSMContext):
+    await callback.message.edit_text("💰 <b>Цена промокода (руб):</b>\nНапример: 0.50", parse_mode="HTML")
+    await state.set_state(AdminStates.waiting_promo_price)
+    await callback.answer()
 
+
+@admin_router.message(AdminStates.waiting_promo_price)
+async def promo_price(msg: Message, state: FSMContext):
+    price = msg.text.strip()
+    await state.update_data(price=price)
+    await state.set_state(AdminStates.waiting_promo_uses)
+    await msg.answer("🔢 <b>Макс. использований:</b>\nНапример: 5")
+
+@admin_router.message(AdminStates.waiting_promo_uses)
+async def promo_uses(msg: Message, state: FSMContext):
+    data = await state.get_data()
+    uses = int(msg.text.strip())
+
+    import uuid
+    promo_code = f"{uuid.uuid4().hex[:6].upper()}"
+    await db.add_promo(promo_code, uses)
+
+    link = f"https://t.me/vticketsrbot?start={promo_code}"
+
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🔙 Назад", callback_data="admin_menu")]
+    ])
+
+    await msg.answer(
+        f"🎉 <b>Промокод создан!</b>\n\n"
+        f"🆔 <code>{promo_code}</code>\n"
+        f"💰 {data['price']}₽\n"
+        f"🔢 Доступно: {uses}\n\n"
+        f"🔗 <code>{link}</code>",
+        reply_markup=kb, parse_mode="HTML"
+    )
+    await state.clear()

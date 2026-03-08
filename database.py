@@ -51,3 +51,35 @@ class TicketsDB:
             )
             row = await cursor.fetchone()
             return dict(row) if row else None
+
+    async def initpromo(self):
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute('''
+            CREATE TABLE IF NOT EXISTS promos
+            (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+                promo TEXT,
+                usages INTEGER,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            ''')
+            await conn.commit()
+
+    async def add_promo(self, promo, usages):
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute(
+                '''
+                INSERT INTO promos (promo, usages) VALUES (?, ?)
+                ''', (promo, usages)
+            )
+            await conn.commit()
+
+    async def update_promo_usage(self, promo):
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute(
+                    '''
+                    UPDATE tickets
+                    SET usages = usages - 1
+                    WHERE promo = ? AND usages > 0
+                    ''', (promo,))
+            await conn.commit()
