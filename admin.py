@@ -26,23 +26,35 @@ async def admin_panel(msg: Message):
         return
     if msg.from_user.id in OWNER_IDS:
         kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🎫 Проверить билет", callback_data="admin_menu")],
+            [InlineKeyboardButton(text="🎫 Проверить билет", callback_data="check_menu")],
             [InlineKeyboardButton(text="🎫 Создать промокод", callback_data="promo_menu")],
         ])
     else:
         kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🎫 Проверить билет", callback_data="admin_menu")],
+            [InlineKeyboardButton(text="🎫 Проверить билет", callback_data="check_menu")],
         ])
     await msg.answer("👮‍♂️ <b>Админ-панель</b>", reply_markup=kb, parse_mode="HTML")
 
 
-@admin_router.callback_query(F.data == "admin_menu")
+@admin_router.callback_query(F.data == "check_menu")
 async def start_check(callback: CallbackQuery, state: FSMContext):
     await callback.message.edit_text(
         " <b>Проверка билета</b>\n\n",
         parse_mode="HTML"
     )
     await state.set_state(AdminStates.waiting_payment_id)
+    await callback.answer()
+@admin_router.callback_query(F.data == "owner_menu")
+async def start_check(callback: CallbackQuery, state: FSMContext):
+
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🎫 Проверить билет", callback_data="check_menu")],
+        [InlineKeyboardButton(text="🎫 Создать промокод", callback_data="promo_menu")],
+    ])
+    await callback.message.edit_text(
+        " <b>Меню владельца</b>\n\n",
+        parse_mode="HTML", reply_markup=kb
+    )
     await callback.answer()
 
 
@@ -104,12 +116,13 @@ async def promo_uses(msg: Message, state: FSMContext):
 
     import uuid
     promo_code = f"{uuid.uuid4().hex[:6].upper()}"
-    await db.add_promo(promo_code, uses)
+    price = data['price']
+    await db.add_promo(promo_code, uses, price)
 
     link = f"https://t.me/vticketsrbot?start={promo_code}"
 
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🔙 Назад", callback_data="admin_menu")]
+        [InlineKeyboardButton(text="🔙 Назад", callback_data="owner_menu")]
     ])
 
     await msg.answer(

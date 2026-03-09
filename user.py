@@ -11,35 +11,62 @@ from database import TicketsDB
 
 import logging
 from aiogram.types import (Message, CallbackQuery, InlineKeyboardMarkup,
-                          InlineKeyboardButton, FSInputFile)
+                           InlineKeyboardButton, FSInputFile)
 from aiogram.utils.keyboard import InlineKeyboardBuilder
-
 
 user_router = Router()
 db = TicketsDB()
 
+
 class BuyerForm(StatesGroup):
     waiting_fio = State()
 
-@user_router.message(CommandStart())
-async def start_handler(msg : Message):
+
+@user_router.message(CommandStart(deep_link=True))
+async def start_handler(msg: Message):
+    global promo
+    args = msg.text.split()
+    promo = args[1] if len(args) > 1 else None
+    logging.info(promo)
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Купить билет", callback_data="buy_ticket")],
     ])
-    await msg.answer(text="Приветствуем! Это бот для покупки билетов на Rock фестиваль \n'ON DOWN | NA DNE'\n Подробнее о мероприятии: https://t.me/ondownfest/3  \n Стоимость билета - 600 рублей", reply_markup=kb, parse_mode="HTML")
+    await msg.answer(
+        text="Приветствуем! Это бот для покупки билетов на Rock фестиваль \n'ON DOWN | NA DNE'\n Подробнее о мероприятии: https://t.me/ondownfest/3  \n Стоимость билета - 600 рублей",
+        reply_markup=kb, parse_mode="HTML")
+
+
 
 @user_router.callback_query(F.data == "buy_ticket")
 async def buy_ticket(callback: CallbackQuery):
 
-    payment_url, payment_id = create(PRICE, callback.from_user.id )
+    data = callback.data.split('_')
+    final_price = PRICE
+    logging.info(data)
+    if promo:
+        promo_info = await db.get_promo(promo)
+        try:
+
+            pricePromo = promo_info['value']
+            final_price = pricePromo
+            logging.info(f"✅ Промокод {promo}: {final_price}₽")
+            await callback.answer(f"Применён промокод {promo}: цена с ним составляет {final_price} руб.")
+        except Exception as e:
+            logging.warning(f"Error getting promo info: {e}")
+            await callback.answer("❌ Ошибка промокода")
+
+    payment_url, payment_id = create(final_price, callback.from_user.id)
     builder = InlineKeyboardBuilder()
     builder.add(InlineKeyboardButton(text="Оплатить", callback_data='payment', url=payment_url))
     builder.add(InlineKeyboardButton(text="Проверить покупку билета", callback_data=f'check_{payment_id}'))
-    await callback.message.edit_text(f"Ссылка на оплату билета: {payment_url} \n ID платежа: {payment_id} \n После оплаты, нажмите кнопку 'Проверить покупку билета'", reply_markup=builder.as_markup())
+    await callback.message.edit_text(
+        f"Ссылка на оплату билета: {payment_url} \n ID платежа: {payment_id} \n После оплаты, нажмите кнопку 'Проверить покупку билета'",
+        reply_markup=builder.as_markup())
     await callback.answer()
 
+
 @user_router.callback_query(lambda c: 'check' in c.data)
-async def check_handler(callback: CallbackQuery, state:FSMContext):
+async def check_handler(callback: CallbackQuery, state: FSMContext):
     payment_id = callback.data.split("_")[-1]
     result = check(payment_id)
 
@@ -53,7 +80,8 @@ async def check_handler(callback: CallbackQuery, state:FSMContext):
         await callback.message.answer('Оплата не прошла, попробуйте ещё раз', reply_markup=builder.as_markup())
     await callback.answer()
 
-@user_router.callback_query(F.data == 'enter_initials' )
+
+@user_router.callback_query(F.data == 'enter_initials')
 async def enter_fio_handler(callback: CallbackQuery, state: FSMContext):
     await state.set_state(BuyerForm.waiting_fio.state)
 
@@ -67,8 +95,9 @@ async def enter_fio_handler(callback: CallbackQuery, state: FSMContext):
     )
     await callback.answer()
 
+
 @user_router.message(BuyerForm.waiting_fio)
-async def process_fio(msg:Message, state: FSMContext):
+async def process_fio(msg: Message, state: FSMContext):
     fio = msg.text.strip()
 
     if len(fio.split()) < 2:
@@ -86,12 +115,11 @@ async def process_fio(msg:Message, state: FSMContext):
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Вернуться к покупке", callback_data="buy_again")],
     ])
-    await msg.answer_photo(photo= qr_code_for_user,
-        caption=f" <b>Спасибо за покупку!</b>\n\n"
-        f"Ваш билет сгенерирован. Предъявите его на входе.\n",
-        reply_markup=kb,
-        parse_mode="HTML")
-
+    await msg.answer_photo(photo=qr_code_for_user,
+                           caption=f" <b>Спасибо за покупку!</b>\n\n"
+                                   f"Ваш билет сгенерирован. Предъявите его на входе.\n",
+                           reply_markup=kb,
+                           parse_mode="HTML")
 
     if os.path.exists(f"qr_{payment_id}.png"):
         try:
@@ -101,8 +129,9 @@ async def process_fio(msg:Message, state: FSMContext):
             logging.info(f"QR не удалён. Ошибка {e}")
     else:
         logging.info(f"Не удалось найти файл по пути qr_{payment_id}.png")
-    await db.add_ticket(payment_id, hashed_fio, status = "buyed")
+    await db.add_ticket(payment_id, hashed_fio, status="buyed")
     await state.clear()
+
 
 @user_router.callback_query(F.data == "buy_again")
 async def buy_again(callback: CallbackQuery):

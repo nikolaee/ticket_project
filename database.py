@@ -60,17 +60,18 @@ class TicketsDB:
              id INTEGER PRIMARY KEY AUTOINCREMENT,
                 promo TEXT,
                 usages INTEGER,
+                value INTEGER,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             ''')
             await conn.commit()
 
-    async def add_promo(self, promo, usages):
+    async def add_promo(self, promo, usages, value):
         async with aiosqlite.connect(self.db_path) as conn:
             await conn.execute(
                 '''
-                INSERT INTO promos (promo, usages) VALUES (?, ?)
-                ''', (promo, usages)
+                INSERT INTO promos (promo, usages, value) VALUES (?, ?, ?)
+                ''', (promo, usages, value)
             )
             await conn.commit()
 
@@ -78,8 +79,25 @@ class TicketsDB:
         async with aiosqlite.connect(self.db_path) as conn:
             await conn.execute(
                     '''
-                    UPDATE tickets
+                    UPDATE promos
                     SET usages = usages - 1
                     WHERE promo = ? AND usages > 0
                     ''', (promo,))
             await conn.commit()
+
+    async def get_promo(self, promo):
+        async with aiosqlite.connect(self.db_path) as conn:
+            cursor = await conn.execute(
+                "SELECT promo, value, usages FROM promos WHERE promo = ?",
+                (promo,)
+            )
+            row = await cursor.fetchone()
+            if row is None:
+
+                return None
+
+            return {
+                'promo': row[0],
+                'value': row[1],
+                'usages': row[2],
+            }
