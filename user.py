@@ -22,7 +22,7 @@ class BuyerForm(StatesGroup):
     waiting_fio = State()
 
 
-@user_router.message(CommandStart(deep_link=True))
+@user_router.message(CommandStart())
 async def start_handler(msg: Message):
     global promo
     args = msg.text.split()
@@ -39,7 +39,7 @@ async def start_handler(msg: Message):
 
 @user_router.callback_query(F.data == "buy_ticket")
 async def buy_ticket(callback: CallbackQuery):
-
+    global promo
     data = callback.data.split('_')
     final_price = PRICE
     logging.info(data)
@@ -48,9 +48,13 @@ async def buy_ticket(callback: CallbackQuery):
         try:
 
             pricePromo = promo_info['value']
-            final_price = pricePromo
-            logging.info(f"✅ Промокод {promo}: {final_price}₽")
-            await callback.answer(f"Применён промокод {promo}: цена с ним составляет {final_price} руб.")
+            usagesLeft = promo_info['usages']
+            if usagesLeft >0:
+                final_price = pricePromo
+                logging.info(f"✅ Промокод {promo}: {final_price}₽")
+                await callback.answer(f"Применён промокод {promo}: цена с ним составляет {final_price} руб.")
+            else:
+                await callback.answer(f"Количество использований промокода закончилось")
         except Exception as e:
             logging.warning(f"Error getting promo info: {e}")
             await callback.answer("❌ Ошибка промокода")
@@ -67,14 +71,16 @@ async def buy_ticket(callback: CallbackQuery):
 
 @user_router.callback_query(lambda c: 'check' in c.data)
 async def check_handler(callback: CallbackQuery, state: FSMContext):
-    payment_id = callback.data.split("_")[-1]
+    payment_id = callback.data.split("_")[1]
+
     result = check(payment_id)
 
     builder = InlineKeyboardBuilder()
     if result:
         await state.update_data(payment_id=payment_id)
-        builder.add(InlineKeyboardButton(text="Приступить к заполнению", callback_data='enter_initials'))
-        await callback.message.answer('Всё успешно! Теперь просим вас оставить ФИО.', reply_markup=builder.as_markup())
+        builder.add(InlineKeyboardButton(text='Согласен', callback_data='enter_initials'))
+        await callback.message.answer('Всё успешно! Теперь просим вас оставить ФИО. Нажимая на кнопку "согласен", вы даёте согласие на обработку ФИО, USER ID в Telegram и данных платежа для покупки билета на "ON DOWN | NA DNE" согласно ФЗ-152.', reply_markup=builder.as_markup())
+        await db.update_promo_usage(promo)
 
     else:
         await callback.message.answer('Оплата не прошла, попробуйте ещё раз', reply_markup=builder.as_markup())
