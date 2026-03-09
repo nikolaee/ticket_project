@@ -73,8 +73,8 @@ async def process_check(msg: Message, state: FSMContext):
             if ticket:
                 status = "✅ Билет действителен" if ticket.get('status') == 'buyed' else "❌ Уже активирован"
                 kb = InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="✅ Активировать", callback_data=f"activate_{payment_id}")],
-                    [InlineKeyboardButton(text="🔙 Меню", callback_data="admin_menu")]
+
+                    [InlineKeyboardButton(text="🔙 Меню", callback_data="check_menu")]
                 ])
                 await msg.answer(
                     f"{status}\n<code>{payment_id}</code>\nФИО: {translit(fio, 'ru', reversed=False)}",
@@ -91,9 +91,8 @@ async def process_check(msg: Message, state: FSMContext):
         await state.clear()
         return
 
-    await state.update_data(payment_id=text)
-    await msg.answer("👤 Введите ФИО из паспорта:")
-    await AdminStates.waiting_fio.set()
+
+    await state.clear()
 
 @admin_router.callback_query(F.data == "promo_menu")
 async def create_promo_start(callback: CallbackQuery, state: FSMContext):
