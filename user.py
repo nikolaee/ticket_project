@@ -20,26 +20,54 @@ db = TicketsDB()
 
 class BuyerForm(StatesGroup):
     waiting_fio = State()
-
+    waiting_promo = State()
 
 @user_router.message(CommandStart())
-async def start_handler(msg: Message):
-    global promo
+async def start_handler(msg: Message, state:FSMContext):
+
     args = msg.text.split()
     promo = args[1] if len(args) > 1 else None
     logging.info(promo)
+    await state.update_data(promo=promo)
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Купить билет", callback_data="buy_ticket")],
+        [InlineKeyboardButton(text="Ввести промокод", callback_data="enter_promo")]
     ])
     await msg.answer(
         text="Приветствуем! Это бот для покупки билетов на Rock фестиваль \n'ON DOWN | NA DNE'\n Подробнее о мероприятии: https://t.me/ondownfest/3  \n Стоимость билета - 600 рублей",
         reply_markup=kb, parse_mode="HTML")
 
+@user_router.callback_query(F.data == "enter_promo")
+async def enter_promo_start(callback: CallbackQuery, state: FSMContext):
+    await callback.message.edit_text(
+        "Введите промокод:", parse_mode="HTML"
+    )
+    await state.set_state(BuyerForm.waiting_promo)
+    await callback.answer()
 
+@user_router.message(BuyerForm.waiting_promo)
+async def use_promo(msg:Message, state:FSMContext):
+    promo = msg.text.strip()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Вернуться в меню",
+                              callback_data="buy_again")],
+        [InlineKeyboardButton(text="Ввести промокод ещё раз",
+                              callback_data="enter_promo")]])
+    try:
+        promo_info = await db.get_promo(promo)
+        if promo_info["usages"]>0:
+            await state.update_data(promo=promo)
+            await msg.answer(f"Промокод {promo} применён! \nСтоимость билета с промо:\n{promo_info['value']}руб.", reply_markup=kb)
+        else:
+            await msg.answer(
+                f"Закончились использования промокода.  \nПроверьте правильность написания или используйте другой",
+                reply_markup=kb)
+    except Exception as e:
+        await msg.answer(f"Промокод не применён из-за ошибки: {e}. \nПроверьте правильность написания или используйте другой", reply_markup=kb)
 
 @user_router.callback_query(F.data == "buy_ticket")
-async def buy_ticket(callback: CallbackQuery):
-    global promo
+async def buy_ticket(callback: CallbackQuery, state:FSMContext):
+    promo = await state.get_value("promo")
     data = callback.data.split('_')
     final_price = PRICE
     logging.info(data)
@@ -61,8 +89,8 @@ async def buy_ticket(callback: CallbackQuery):
 
     payment_url, payment_id = create(final_price, callback.from_user.id)
     builder = InlineKeyboardBuilder()
-    builder.add(InlineKeyboardButton(text="Оплатить", callback_data='payment', url=payment_url))
-    builder.add(InlineKeyboardButton(text="Проверить покупку билета", callback_data=f'check_{payment_id}'))
+    builder.add(InlineKeyboardButton(text=f"Оплатить {final_price}руб.", callback_data='payment', url=payment_url))
+    builder.add(InlineKeyboardButton(text="Проверить покупку", callback_data=f'check_{payment_id}'))
     await callback.message.edit_text(
         f"Ссылка на оплату билета: {payment_url} \n ID платежа: {payment_id} \n После оплаты, нажмите кнопку 'Проверить покупку билета'",
         reply_markup=builder.as_markup())
@@ -72,7 +100,7 @@ async def buy_ticket(callback: CallbackQuery):
 @user_router.callback_query(lambda c: 'check' in c.data)
 async def check_handler(callback: CallbackQuery, state: FSMContext):
     payment_id = callback.data.split("_")[1]
-
+    promo = await state.get_value("promo")
     result = check(payment_id)
 
     builder = InlineKeyboardBuilder()
@@ -143,6 +171,7 @@ async def process_fio(msg: Message, state: FSMContext):
 async def buy_again(callback: CallbackQuery):
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Купить билет", callback_data="buy_ticket")],
+        [InlineKeyboardButton(text="Ввести промокод", callback_data="enter_promo")]
     ])
     await callback.message.answer(
         "Приветствуем! Это бот для покупки билетов на Rock фестиваль\n"
