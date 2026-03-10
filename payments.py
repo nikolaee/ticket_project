@@ -1,10 +1,13 @@
 import yookassa
 from yookassa import Payment, Configuration
 import uuid
-from config import ACCOUNT_ID, SECRET_KEY
 
-Configuration.account_id = ACCOUNT_ID
-Configuration.secret_key = SECRET_KEY
+import os
+from dotenv import load_dotenv
+load_dotenv('.env')
+
+Configuration.account_id = os.getenv('account_id')
+Configuration.secret_key = os.getenv('secret_key')
 
 def create(amount, chat_id):
     id_key = str(uuid.uuid4())

@@ -7,13 +7,17 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.filters import Command
-from config import OWNER_IDS
+
 from database import TicketsDB
 import hasher
 import pandas as pd
 
 from transliterate import translit
-from prettytable import PrettyTable
+
+
+from dotenv import load_dotenv
+load_dotenv('.env')
+OWNER_IDS = os.getenv('owner_ids')
 admin_router = Router()
 db = TicketsDB()
 

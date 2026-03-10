@@ -3,7 +3,7 @@ from aiogram import Bot, Dispatcher, Router, F
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.filters import CommandStart
-from config import PRICE
+
 from payments import create, check
 from generate_qr import create_qr
 import hasher
@@ -17,6 +17,9 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 user_router = Router()
 db = TicketsDB()
 
+from dotenv import load_dotenv
+load_dotenv('.env')
+PRICE = os.getenv("PRICE")
 
 class BuyerForm(StatesGroup):
     waiting_fio = State()

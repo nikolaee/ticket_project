@@ -4,7 +4,7 @@ import aiosqlite
 import sqlite3
 
 class TicketsDB:
-    def __init__(self, db_path = 'tickets.db'):
+    def __init__(self, db_path = '/data/tickets.db'):
         self.db_path = db_path
 
 

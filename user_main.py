@@ -3,11 +3,16 @@ import logging
 from aiogram import Bot, Dispatcher, Router
 from aiogram.fsm.storage.memory import MemoryStorage
 
-import admin
+import os
 from database import TicketsDB
 from user import user_router
 from admin import admin_router
-from config import TOKEN_USER, TOKEN_ADMIN
+
+from dotenv import load_dotenv
+load_dotenv('.env')
+TOKEN_USER = os.getenv('TOKEN_USER')
+TOKEN_ADMIN = os.getenv('TOKEN_ADMIN')
+
 
 
 db = TicketsDB()
