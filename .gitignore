@@ -1,4 +1,9 @@
-*.env
-*.db
-*.toml
-*.venv
+# .gitignore
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
