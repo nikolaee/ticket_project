@@ -1,16 +1,19 @@
 import asyncio
 import logging
+import os
 
 from aiogram import Router, F
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, FSInputFile
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.filters import Command
 from config import OWNER_IDS
 from database import TicketsDB
 import hasher
-from transliterate import translit
+import pandas as pd
 
+from transliterate import translit
+from prettytable import PrettyTable
 admin_router = Router()
 db = TicketsDB()
 
@@ -34,15 +37,33 @@ async def admin_panel(msg: Message):
         kb = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="Проверить билет", callback_data="check_menu")],
             [InlineKeyboardButton(text="Создать промокод", callback_data="promo_menu")],
+            [InlineKeyboardButton(text="Показать список промокодов", callback_data="promo_show")],
             [InlineKeyboardButton(text="Добавить администратора", callback_data="add_admin")],
             [InlineKeyboardButton(text="Показать всех администраторов", callback_data="show_admins")],
             [InlineKeyboardButton(text="Удалить администратора", callback_data="delete_admin")]
         ])
+        text = "Панель владельца"
     else:
         kb = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="Проверить билет", callback_data="check_menu")],
         ])
-    await msg.answer("👮‍♂️ <b>Админ-панель</b>", reply_markup=kb, parse_mode="HTML")
+        text = "Панель администратора"
+    await msg.answer(f"<b>{text}</b>", reply_markup=kb, parse_mode="HTML")
+
+
+@admin_router.callback_query(F.data == "promo_show")
+async def show_promo(callback:CallbackQuery):
+
+    cols = ["Промокод", "Количество оставшихся использований", "Цена билета с промокодом", "Время создания (UTC+0)"]
+
+    data = await db.show_promos()
+    df = pd.DataFrame(data, columns=cols)
+    df.to_csv('promocodes.csv', index=False, encoding="cp1251")
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="Вернуться в меню", callback_data="owner_menu")]])
+    await callback.message.answer_document(document=FSInputFile("promocodes.csv"))
+    await callback.message.answer(text="CSV-файл с промокодами готов.", reply_markup=kb)
+    os.remove('promocodes.csv')
 
 
 @admin_router.callback_query(F.data == "add_admin")
@@ -122,6 +143,7 @@ async def start_check(callback: CallbackQuery, state: FSMContext):
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Проверить билет", callback_data="check_menu")],
         [InlineKeyboardButton(text="Создать промокод", callback_data="promo_menu")],
+        [InlineKeyboardButton(text="Показать список промокодов", callback_data="promo_show")],
         [InlineKeyboardButton(text="Добавить администратора", callback_data="add_admin")],
         [InlineKeyboardButton(text="Показать всех администраторов", callback_data="show_admins")],
         [InlineKeyboardButton(text="Удалить администратора", callback_data="delete_admin")]
@@ -171,7 +193,7 @@ async def process_check(msg: Message, state: FSMContext):
 
 @admin_router.callback_query(F.data == "promo_menu")
 async def create_promo_start(callback: CallbackQuery, state: FSMContext):
-    await callback.message.edit_text("💰 <b>Цена промокода (руб):</b>\nНапример: 0.50", parse_mode="HTML")
+    await callback.message.edit_text(" <b>Цена билета при использовании (руб):</b>\nНапример: 400", parse_mode="HTML")
     await state.set_state(AdminStates.waiting_promo_price)
     await callback.answer()
 
@@ -181,7 +203,7 @@ async def promo_price(msg: Message, state: FSMContext):
     price = msg.text.strip()
     await state.update_data(price=price)
     await state.set_state(AdminStates.waiting_promo_uses)
-    await msg.answer("🔢 <b>Макс. использований:</b>\nНапример: 5")
+    await msg.answer(" <b>Макс. использований:</b>\nНапример: 100", parse_mode="HTML")
 
 
 @admin_router.message(AdminStates.waiting_promo_uses)
@@ -197,15 +219,15 @@ async def promo_uses(msg: Message, state: FSMContext):
     link = f"https://t.me/vticketsrbot?start={promo_code}"
 
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🔙 Назад", callback_data="owner_menu")]
+        [InlineKeyboardButton(text=" Назад", callback_data="owner_menu")]
     ])
 
     await msg.answer(
-        f"🎉 <b>Промокод создан!</b>\n\n"
-        f"🆔 <code>{promo_code}</code>\n"
-        f"💰 {data['price']}₽\n"
-        f"🔢 Доступно: {uses}\n\n"
-        f"🔗 <code>{link}</code>",
+        f" <b>Промокод создан!</b>\n\n"
+        f"<code>{promo_code}</code>\n"
+        f"{data['price']}₽\n"
+        f"Доступно: {uses}\n\n"
+        f"<code>{link}</code>",
         reply_markup=kb, parse_mode="HTML"
     )
     await state.clear()

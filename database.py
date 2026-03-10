@@ -141,3 +141,16 @@ class TicketsDB:
             admin_list = " ".join([str(row[0]) for row in rows])
             return admin_list
 
+    async def show_promos(self):
+        async with aiosqlite.connect(self.db_path) as conn:
+            promos = []
+            cursor = await conn.execute(
+                '''
+                SELECT promo, usages, value, created_at FROM promos
+                ORDER BY created_at DESC
+                '''
+            )
+            rows = await cursor.fetchall()
+            promos = [[promo, usages, value, created_at] for promo, usages, value, created_at in rows]
+            return promos
+
