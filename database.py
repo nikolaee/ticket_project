@@ -138,5 +138,6 @@ class TicketsDB:
             if not rows:
                 return "Администраторы не добавлены"
 
-            admin_list = "\n".join([f"• <code>{row[0]}</code>" for row in rows])
-            return f" <b>Админы ({len(rows)}):</b>\n{admin_list}"
+            admin_list = " ".join([str(row[0]) for row in rows])
+            return admin_list
+

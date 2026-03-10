@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 from aiogram import Router, F
@@ -5,7 +6,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.filters import Command
-from config import ADMIN_IDS, OWNER_IDS, PROMO_CODES
+from config import OWNER_IDS
 from database import TicketsDB
 import hasher
 from transliterate import translit
@@ -24,7 +25,9 @@ class AdminStates(StatesGroup):
 
 @admin_router.message(Command('start'))
 async def admin_panel(msg: Message):
-    if msg.from_user.id not in ADMIN_IDS:
+    admin_list= await db.show_admins()
+    admin_ids = [int(x.strip()) for x in admin_list.split()]
+    if msg.from_user.id not in admin_ids and msg.from_user.id not in OWNER_IDS:
         await msg.answer("Нет доступа")
         return
     if msg.from_user.id in OWNER_IDS:
@@ -74,9 +77,10 @@ async def add_admin(msg: Message, state: FSMContext):
 @admin_router.callback_query(F.data == "show_admins")
 async def show_admins(callback: CallbackQuery):
     admin_ids = await db.show_admins()
+    admin_ids_list = list(admin_ids.split())
     kb =InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Вернуться в меню", callback_data="owner_menu")]])
-    await callback.message.edit_text(admin_ids, parse_mode="HTML", reply_markup=kb)
+    await callback.message.edit_text("ID администраторов:\n"+"\n".join(f"<code>{ass}</code>" for ass in admin_ids_list), parse_mode="HTML", reply_markup=kb)
 
 
 @admin_router.callback_query(F.data == "delete_admin")
@@ -118,7 +122,6 @@ async def start_check(callback: CallbackQuery, state: FSMContext):
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Проверить билет", callback_data="check_menu")],
         [InlineKeyboardButton(text="Создать промокод", callback_data="promo_menu")],
-        [InlineKeyboardButton(text="Добавить админа", callback_data="add_admin")],
         [InlineKeyboardButton(text="Добавить администратора", callback_data="add_admin")],
         [InlineKeyboardButton(text="Показать всех администраторов", callback_data="show_admins")],
         [InlineKeyboardButton(text="Удалить администратора", callback_data="delete_admin")]

@@ -3,6 +3,7 @@ import logging
 from aiogram import Bot, Dispatcher, Router
 from aiogram.fsm.storage.memory import MemoryStorage
 
+import admin
 from database import TicketsDB
 from user import user_router
 from admin import admin_router
