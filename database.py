@@ -1,3 +1,5 @@
+import asyncio
+
 import aiosqlite
 import sqlite3
 
@@ -18,6 +20,23 @@ class TicketsDB:
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             ''')
+            await conn.execute('''
+                        CREATE TABLE IF NOT EXISTS promos
+                        (
+                         id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            promo TEXT,
+                            usages INTEGER,
+                            value INTEGER,
+                            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                        )
+                        ''')
+            await conn.execute('''
+                        CREATE TABLE IF NOT EXISTS admins
+                        (
+                            admin_id INTEGER UNIQUE,
+                            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                        )
+                        ''')
             await conn.commit()
     async def add_ticket(self, payment_id, fio_hashed, status):
         async with aiosqlite.connect(self.db_path) as conn:
@@ -52,19 +71,7 @@ class TicketsDB:
             row = await cursor.fetchone()
             return dict(row) if row else None
 
-    async def initpromo(self):
-        async with aiosqlite.connect(self.db_path) as conn:
-            await conn.execute('''
-            CREATE TABLE IF NOT EXISTS promos
-            (
-             id INTEGER PRIMARY KEY AUTOINCREMENT,
-                promo TEXT,
-                usages INTEGER,
-                value INTEGER,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            ''')
-            await conn.commit()
+
 
     async def add_promo(self, promo, usages, value):
         async with aiosqlite.connect(self.db_path) as conn:
@@ -101,3 +108,35 @@ class TicketsDB:
                 'value': row[1],
                 'usages': row[2],
             }
+    async def add_admin(self, admin_id: int):
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute(
+                '''
+                INSERT INTO admins
+                (admin_id) VALUES (?)
+                ''', (admin_id,)
+            )
+            await conn.commit()
+    async def delete_admin(self, admin_id: int):
+        async with aiosqlite.connect(self.db_path) as conn:
+            await conn.execute(
+                '''
+                DELETE FROM admins
+                WHERE admin_id = ?
+                ''', (admin_id,)
+            )
+            await conn.commit()
+    async def show_admins(self) -> str:
+        async with aiosqlite.connect(self.db_path) as conn:
+            cursor = await conn.execute(
+                '''
+                SELECT * FROM admins
+                '''
+            )
+            rows = await cursor.fetchall()
+
+            if not rows:
+                return "Администраторы не добавлены"
+
+            admin_list = "\n".join([f"• <code>{row[0]}</code>" for row in rows])
+            return f" <b>Админы ({len(rows)}):</b>\n{admin_list}"

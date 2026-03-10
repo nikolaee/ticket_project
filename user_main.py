@@ -37,7 +37,7 @@ async def main():
 
     await db.initialization()
 
-    await db.initpromo()
+
     await asyncio.gather(
         start_user_bot(),
         start_admin_bot(),
